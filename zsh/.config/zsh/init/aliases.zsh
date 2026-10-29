@@ -20,13 +20,6 @@ elif [[ -n "$SSH_TTY" || -n "$SSH_CONNECTION" ]]; then
 fi
 # }}}
 
-# Confirmation {{{
-alias mv='mv -i'
-alias cp='cp -i'
-alias ln='ln -i'
-alias rm='rm -i'
-# }}}
-
 # Server / Network {{{
 alias header='curl -I'
 alias headerc='curl -I --compress'
