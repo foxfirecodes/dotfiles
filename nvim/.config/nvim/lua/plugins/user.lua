@@ -1,24 +1,22 @@
-vim.g.wordmotion_prefix = ','
+vim.g.wordmotion_prefix = ","
 
 ---@type LazySpec
 return {
   {
     "axelvc/template-string.nvim",
     ft = { "javascript", "typescript", "javascriptreact", "typescriptreact", "vue" },
-    config = function()
-      require("template-string").setup({})
-    end
+    config = function() require("template-string").setup {} end,
   },
   {
     "rayzr522/diagnostic-filter.nvim",
     ft = { "javascript", "typescript", "javascriptreact", "typescriptreact", "vue" },
     config = function()
-      require('diagnostic-filter').setup({
+      require("diagnostic-filter").setup {
         diagnostic_filters = {
-          ["eslint_d"] = { "^Error: No ESLint configuration found in .*$" }
-        }
-      })
-    end
+          ["eslint_d"] = { "^Error: No ESLint configuration found in .*$" },
+        },
+      }
+    end,
   },
   {
     "catgoose/vue-goto-definition.nvim",
@@ -33,18 +31,14 @@ return {
       },
       filetypes = { "vue", "typescript" },
       detection = {
-        nuxt = function()
-          return vim.fn.glob(".nuxt/") ~= ""
-        end,
-        vue3 = function()
-          return vim.fn.filereadable("vite.config.ts") == 1 or vim.fn.filereadable("src/App.vue") == 1
-        end,
+        nuxt = function() return vim.fn.glob ".nuxt/" ~= "" end,
+        vue3 = function() return vim.fn.filereadable "vite.config.ts" == 1 or vim.fn.filereadable "src/App.vue" == 1 end,
         priority = { "nuxt", "vue3" },
       },
       lsp = {
         override_definition = true, -- override vim.lsp.buf.definition
       },
-      debounce = 200
+      debounce = 200,
     },
   },
   { "chaoren/vim-wordmotion", lazy = false },
