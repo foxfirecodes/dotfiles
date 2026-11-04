@@ -107,15 +107,16 @@ IFS= read -r _
                     bin_dir = root / 'bin'
                     bin_dir.mkdir()
                     # Never touch the user's real GPG agent.
-                    for tool in ('gpgconf', 'pkill', 'pgrep'):
+                    for tool in ('gpg', 'gpgconf', 'pkill', 'pgrep'):
                         stub = bin_dir / tool
                         stub.write_text('#!/bin/sh\nexit 1\n')
                         stub.chmod(0o755)
-                    env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ['PATH'])
+                    env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ['PATH'],
+                               GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
                     repo = root / 'repo'
                     subprocess.run(['git', 'init', '-q', str(repo)], check=True)
                     config = repo / '.git/config'
-                    original = '[commit]\n\tgpgsign = ' + ('true' if already_signed else 'false') + '\n'
+                    original = '[user]\n\temail = test@example.com\n[commit]\n\tgpgsign = ' + ('true' if already_signed else 'false') + '\n'
                     config.write_text(original)
                     agent_socket = root / 'agent'
                     state = root / 'agent.gpg-ssh'
@@ -139,8 +140,56 @@ IFS= read -r _
                         forwarded.bind(str(agent_socket))
                         result = run_helper('session', repo, repo)
                     self.assertEqual(result.stderr.count('signing enabled in'), 0 if already_signed else 1)
+                    self.assertIn('warning: could not list a remote public key matching <test@example.com>', result.stderr)
                     self.assertEqual(config.read_text(), original)
                     self.assertFalse(state.exists())
+
+    def test_public_key_warning_uses_effective_git_identity(self):
+        definitions = HELPER.split('\ncase $action in', 1)[0]
+        cases = [
+            ('global email', {}, '<global@example.com>', 1, 'could not list'),
+            ('repo email', {'user.email': 'repo@example.com'}, '<repo@example.com>', 1, 'could not list'),
+            ('explicit key', {'user.signingkey': 'ABCDEF!'}, 'ABCDEF', 1, 'could not list'),
+            ('present key', {'user.signingkey': 'ABCDEF'}, 'ABCDEF', 0, None),
+            ('legacy program', {'gpg.program': 'custom-gpg'}, '<global@example.com>', 0, None),
+            ('openpgp program overrides legacy', {'gpg.program': 'missing-gpg', 'gpg.openpgp.program': 'custom-gpg'}, '<global@example.com>', 0, None),
+            ('missing program', {'gpg.program': 'missing-gpg'}, None, 0, 'missing command'),
+            ('unknown identity', {'user.email': ''}, None, 0, 'neither user.signingkey nor user.email'),
+        ]
+        for bash in BASHES:
+            for name, settings, selector, status, warning in cases:
+                with self.subTest(bash=bash, case=name), tempfile.TemporaryDirectory() as root:
+                    root = pathlib.Path(root)
+                    repo = root / 'repo'
+                    global_config = root / 'gitconfig'
+                    global_config.write_text('[user]\n\temail = global@example.com\n')
+                    bin_dir = root / 'bin'
+                    bin_dir.mkdir()
+                    for tool in ('gpg', 'custom-gpg'):
+                        stub = bin_dir / tool
+                        stub.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >"$GPG_ARGS"\nexit "$GPG_STATUS"\n')
+                        stub.chmod(0o755)
+                    args_file = root / 'gpg-args'
+                    env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ['PATH'],
+                               GIT_CONFIG_GLOBAL=str(global_config), GIT_CONFIG_SYSTEM=os.devnull,
+                               GPG_ARGS=str(args_file), GPG_STATUS=str(status))
+                    subprocess.run(['git', 'init', '-q', str(repo)], env=env, check=True)
+                    for key, value in settings.items():
+                        subprocess.run(['git', '-C', str(repo), 'config', key, value], env=env, check=True)
+                    result = subprocess.run(
+                        [bash, '-c', definitions + '\nwarn_missing_public_key "$1"', '--',
+                         'cleanup', str(root / 'agent'), 'gpg-ssh.test', str(repo)],
+                        env=env, capture_output=True, text=True, timeout=5)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    if warning:
+                        self.assertIn(warning, result.stderr)
+                    else:
+                        self.assertEqual(result.stderr, '')
+                    if selector is None:
+                        self.assertFalse(args_file.exists())
+                    else:
+                        self.assertEqual(args_file.read_text().splitlines(),
+                                         ['--batch', '--list-keys', '--', selector])
 
 
 if __name__ == '__main__':

@@ -21,6 +21,7 @@ bash STATE_DIR/restore.sh directly on the remote host to restore remote state.
 Requires Bash, Git, GnuPG, OpenSSH, pkill/pgrep/ps, and either flock or Perl
 on the remote host. Supports the system Bash and Perl on macOS.
 The remote needs your public key and Git signing-key configuration already.
+Warns if its public keyring cannot find user.signingkey (or user.email).
 This stops all gpg-agent processes owned by your remote user, so it affects
 that user's other sessions. Run only against a host you trust to use your key.
 EOF
@@ -211,6 +212,25 @@ finish() {
 	cleanup || { ((status)) || status=1; }
 	exit "$status"
 }
+warn_missing_public_key() {
+	local repo=$1 key program
+	key=$(git -C "$repo" config --get user.signingkey) || key=
+	if [[ -z $key ]]; then
+		key=$(git -C "$repo" config --get user.email) || key=
+		[[ -z $key ]] || key="<$key>"
+	fi
+	if [[ -z $key ]]; then
+		printf 'gpg-ssh: warning: cannot check the remote public key for %s; neither user.signingkey nor user.email is configured\n' "$repo" >&2
+		return 0
+	fi
+	program=$(git -C "$repo" config --get gpg.openpgp.program) ||
+		program=$(git -C "$repo" config --get gpg.program) || program=gpg
+	if ! command -v "$program" >/dev/null; then
+		printf 'gpg-ssh: warning: cannot check the remote public key for %s; missing command: %s\n' "$repo" "$program" >&2
+	elif ! "$program" --batch --list-keys -- "${key%!}" >/dev/null 2>&1; then
+		printf 'gpg-ssh: warning: could not list a remote public key matching %s for %s; agent forwarding does not copy public keys. Import your public key on this host with gpg --import.\n' "$key" "$repo" >&2
+	fi
+}
 
 case $action in
 	prepare)
@@ -256,6 +276,7 @@ case $action in
 				status=$?; [[ $status == 1 ]] || exit "$status"; format=openpgp;
 			}
 			[[ $format == openpgp ]] || die "$repo uses gpg.format=$format, not OpenPGP"
+			warn_missing_public_key "$repo"
 			signing=$(git -C "$repo" config --bool --get commit.gpgsign) || {
 				status=$?; [[ $status == 1 ]] || exit "$status"; signing=false;
 			}
