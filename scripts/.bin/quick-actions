@@ -71,7 +71,7 @@ if command -v pulseaudio >/dev/null; then
   add_opt "Kill PulseAudio" "pulseaudio -k"
 fi
 
-if command -v openrgb >/dev/null && [ -d ~/.config/OpenRGB ]; then
+if command -v openrgb >/dev/null && [ -d ~/.config/OpenRGB ] && [ -f ~/.config/OpenRGB/*.orp ]; then
   for profile in $(basename -s .orp ~/.config/OpenRGB/*.orp); do
     add_opt "openrgb profile: $profile" "openrgb -p $profile"
   done
