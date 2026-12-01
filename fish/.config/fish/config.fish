@@ -25,6 +25,7 @@ set -gx GPG_TTY (tty)
 fish_add_path -g $HOME/.bin
 fish_add_path -g $HOME/.local/bin
 fish_add_path -g $HOME/.cargo/bin
+fish_add_path -g $HOME/go/bin
 
 if test -d $HOME/.local/share/pnpm
     set -gx PNPM_HOME $HOME/.local/share/pnpm
